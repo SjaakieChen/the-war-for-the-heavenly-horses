@@ -1,0 +1,40 @@
+/* Reserve the desktop sidebar column even while the navigation is hidden. */
+.blog-shell--collapsible > .sidebar { grid-area: 1 / 1; }
+.blog-shell--collapsible > .main { grid-area: 1 / 2; }
+.sidebar-toggle {
+  position: fixed;
+  top: 10px;
+  left: 12px;
+  z-index: 4;
+  min-height: 44px;
+  padding: 5px 12px;
+  border: 1px solid #aab1b5;
+  border-radius: 0;
+  background: #fff;
+  color: var(--blue);
+  font: 16px/1.4 "EB Garamond", Georgia, serif;
+  cursor: pointer;
+}
+@media (max-width: 700px) {
+  .blog-shell--collapsible { grid-template-rows: minmax(0, 1fr); }
+  .blog-shell--collapsible > .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 3;
+    width: min(245px, 100%);
+    padding-top: 64px;
+  }
+  .blog-shell--collapsible > .main {
+    grid-column: 1;
+    padding-top: 66px;
+  }
+}
+
+.empty-book { grid-template-columns: minmax(0, 1fr); }
+.empty-book > .main { grid-column: 1; display: grid; place-items: center; padding: 2rem 1rem 10vh; }
+.title-page { text-align: center; }
+.title-page h1 { font-size: clamp(2.4rem, 7vw, 4.7rem); font-weight: 550; line-height: 1.08; }
+.title-page em { font-size: .73em; white-space: nowrap; }
+.title-ornament { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1.8rem; color: var(--blue); font-size: 15px; }
+.title-ornament::before, .title-ornament::after { content: ""; height: 1px; width: 4rem; background: #afc0d0; }
+.title-page p { margin: .7rem 0 0; color: #586064; font-style: italic; }

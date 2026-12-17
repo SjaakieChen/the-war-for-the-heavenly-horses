@@ -1,0 +1,19 @@
+title: The War for the Heavenly Horses
+url: https://sjaakiechen.github.io
+baseurl: /the-war-for-the-heavenly-horses
+timezone: Europe/London
+markdown: kramdown
+future: true
+permalink: /posts/:title/
+exclude:
+  - README.md
+  - local-playground
+  - scripts
+  - publisher
+defaults:
+  - scope:
+      path: ""
+      type: posts
+    values:
+      layout: post
+      render_with_liquid: false
