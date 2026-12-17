@@ -15,7 +15,7 @@
       }
     }
     const feedNavigation=link.hasAttribute('data-feed-navigation') && new URL(link.href,location.href).origin===location.origin;
-    if(samePage(link) || feedNavigation)link.removeAttribute('target');
+    if(samePage(link) || feedNavigation || link.closest('.open-writer,.post-title,#site-sidebar,.skip-link'))link.removeAttribute('target');
     else {link.target='_blank';link.rel=[...new Set([...link.relList,'noopener','noreferrer'])].join(' ');}
   }
   function scan(root) {

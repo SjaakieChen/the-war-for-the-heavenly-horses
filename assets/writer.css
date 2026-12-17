@@ -17,14 +17,14 @@ button,.button,select { border: 1px solid #a4b3be; border-radius: 0; padding: 7p
 [contenteditable]:focus-visible { outline: 1px dashed #9cb5c9; outline-offset: 7px; }
 [contenteditable][data-empty="true"]::before { content: attr(data-placeholder); color: #8497a5; pointer-events: none; }
 .editor-status { margin-top: 30px; color: #64737d; font: 12px/1.6 system-ui,sans-serif; }
-::highlight(writing-added) { background-color: #f5edd3; }
+::highlight(writing-added) { background-color: #def1ea; }
 .edit-changes { margin: -12px 0 24px; color: #64737d; font: 12px/1.6 system-ui,sans-serif; }
 .edit-changes summary { cursor: pointer; width: fit-content; }
 .edit-changes[open] { border-bottom: 1px solid #e4e6e5; padding-bottom: 16px; }
 .edit-changes h3 { margin: 18px 0 5px; font: 600 12px/1.6 system-ui,sans-serif; letter-spacing: normal; }
 .edit-changes p { margin: 8px 0; }
 #edit-change-list { max-height: 38svh; overflow: auto; overscroll-behavior: contain; }
-.edit-changes ins { background: #f5edd3; color: #534d39; text-decoration: underline; text-decoration-color: #b7a56c; text-underline-offset: 3px; }
+.edit-changes ins { background: #def1ea; color: #534d39; text-decoration: underline; text-decoration-color: #b7a56c; text-underline-offset: 3px; }
 .edit-changes del { background: #f6e8e4; color: #916c64; }
 .change-text { white-space: pre-wrap; overflow-wrap: anywhere; color: #42515b; }
 .edit-changes .change-version { margin-bottom: 0; font-size: 11px; color: #64737d; }
@@ -49,8 +49,67 @@ dialog input:not([type=checkbox]),dialog select,dialog textarea { display: block
 #reference-error { font: 13px/1.5 system-ui,sans-serif; color: #954530; }
 #delete-post,#delete-draft,#confirm-delete { color: #944632; border-color: #bb8c7f; }
 #delete-dialog p { font: 14px/1.7 system-ui,sans-serif; }
-.editor-tools .connection-dot { width: 12px; height: 12px; min-width: 12px; padding: 0; margin: 0 8px; border: 1px solid #9b493d; border-radius: 50%; background: #b65345; }
-.editor-tools .connection-dot[data-connected="true"] { background: #42815b; border-color: #356b4a; }
-.editor-tools .connection-dot[data-syncing="true"] { background: #ba8738; border-color: #906725; }
 .editable-quote { display: inline-block; min-width: 150px; min-height: 1.5em; }
-@media(max-width:700px) { .desk-links { margin-top: 0; } .editor-chrome { margin-bottom: 28px; } .editor-tools { padding-top: 12px; } .publish-panel { grid-template-columns: minmax(0,1fr); } #view-published { grid-column: 1; } }
+
+#draft-toggle { display: none; }
+.writer button:hover:not(:disabled), .writer select:hover:not(:disabled) { border-color: var(--blue); background: #edf4f9; color: #174967; }
+.writer button.primary:hover:not(:disabled) { background: #174967; color: white; }
+.writer :disabled { opacity: .53; cursor: default; }
+.writer .timeline button { width: 100%; padding: 6px 9px; margin-left: -9px; }
+.writer .timeline button[aria-current],.writer .sidebar button:hover:not(:disabled) { color: white; background: #425865; }
+.writer .timeline button[aria-current] { box-shadow: inset 2px 0 #f2da9b; }
+#desk-message, #desk-mode { margin: 0 0 14px; font: 13px/1.5 system-ui,sans-serif; color: #506673; }
+#desk-message[data-sync="yes"],#title[aria-invalid="true"] { color: #9c3d2c; }
+#desk-mode + #published-version:not([hidden]) { margin-top: 0; }
+#post-time:empty { display: none; }
+#body { min-height: 6em; cursor: text; }
+#body [style*="background-color"]:not([style*="transparent"]) { cursor: pointer; }
+#connect-github { min-width: 90px; }
+#comment-panel:focus-within { border-top-color:#bd9433; }
+#highlight { text-decoration: underline 4px #f7dc74; text-underline-offset: 3px; }
+#comment-panel { display:flex; gap: 8px; align-items:center; flex-wrap:wrap; padding: 10px 0; border-top: 1px solid #dce1e4; font: 13px/1.5 system-ui,sans-serif; }
+#comment-text { flex: 1 1 180px; min-width: 0; padding: 9px; border: 1px solid #a4b3be; font: inherit; }
+#remove-highlight { color: #944632; border: 0; }
+#connect-github { color: #456071; border-color: transparent; padding-inline: 8px; margin-left: auto; }
+#connect-github::before { content:"↻"; margin-right: 5px; }
+#connect-github[data-state]::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; background:#bc8828; }
+#connect-github[data-state="Synced"]::before { background:#42815b; }
+#connect-github:is([data-state="Retry"],[data-state="Save failed"],[data-state="Offline"])::before { background:#af4f40; }
+#connect-github[data-connected="false"][data-syncing="false"] { color:#9c3d2c; }
+#delete-draft,#delete-post { border:0; }
+.publish-panel { position:relative; padding-right: 34px; }
+#dismiss-status { position:absolute; top:0; right:0; padding:4px 8px; border:0; font-size:20px; }
+@media(max-width:700px) {
+  .writer .blog-shell { grid-template-rows: auto minmax(0,1fr); height:100dvh; }
+  .writer .sidebar { padding:8px 14px; z-index:12; max-height: min(60dvh,480px); }
+  .writer .sidebar:not(.open) :is(.timeline,.side-status) { display:none; }
+  .writer .sidebar.open { position:absolute; inset:0 0 auto; box-shadow:0 12px 24px #17252f30; }
+  .writer .sidebar.open + .main { grid-row:2; margin-top:52px; }
+  .writer .desk-links { margin:0; gap:12px; }
+  .writer .sidebar.open .desk-links { position:sticky; top:-8px; z-index:1; background:var(--side); padding:8px 0; margin-bottom:12px; }
+  #draft-toggle { display:block; }
+  #new-draft { margin-left:auto; }
+  .writer .main { padding-inline:16px; }
+  .editor-chrome { margin-bottom: 22px; }
+  .editor-tools { padding:8px 0; gap:5px; }
+  .editor-tools button,.editor-tools select { padding:8px; min-height:38px; }
+  .editor-tools [data-command] { min-width:37px; }
+  #connect-github { order:-1; margin:0 0 0 auto; padding:4px; }
+  .editor-tools :is([data-command],#highlight) { order:-2; }
+  .editor-tools::after { content:""; flex-basis:100%; height:0; order:-1; margin-top:-5px; }
+  #comment-panel label { width:100%; }
+  #comment-text { font-size:16px; }
+  #remove-highlight { padding:4px 0; }
+  .publish-panel { grid-template-columns: minmax(0,1fr); }
+  #view-published { grid-column:1; }
+  .editor-tools #delete-draft,.editor-tools #delete-post { font-size:12px; padding:4px; margin-left:auto; }
+  .writer .sidebar .timeline { margin-bottom:20px; }
+}
+
+@media(max-width:370px) {
+  .writer .main { padding-inline:10px; }
+  .editor-tools [data-command] { min-width:32px; }
+  #connect-github { min-width:0; font-size:12px; }
+  #kind { max-width:76px; }
+  #comment-text { flex-basis:160px; }
+}

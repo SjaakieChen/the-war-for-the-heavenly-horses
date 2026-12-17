@@ -2,11 +2,15 @@
 
 [Read](https://sjaakiechen.github.io/the-war-for-the-heavenly-horses/) · [Write on Yoga](https://yoga-jiaqi.taile0df21.ts.net:8447/write/)
 
-Open the private desk over Tailscale for automatic draft sync. A green dot means Yoga has saved the drafts and GitHub has responded. Save JSON downloads a backup. Import JSON merges writing into this story. The Pages copy of the editor at /write/ saves drafts in that browser until transferred to Yoga.
+Use the private desk over Tailscale. Synced means Yoga confirmed the complete current draft set and GitHub checks passed. Click the status to check again. Offline edits stay in the current browser and retry automatically when the connection returns. If local saving fails, use Download backup before closing the tab.
+
+The Pages editor at /write/ stores drafts in that browser. Refresh checks the public index. Send to Yoga opens a private copy of the active piece for review. It does not publish. If the two versions differ, the desk keeps both.
 
 **Publish makes the selected piece public.** A Post appears in the timeline and has its own address. An Archive entry is a standalone page. Edits holds changes to a published piece until you publish again or discard them. Published opens the live version for comparison. The title page gives way to the timeline after the first post.
 
-Select prose to format it, add a reference or attach a note. The media pane supports image and PDF previews, YouTube, hosted MP4 and sandboxed interactive demos. Media files are prepared separately. Private images and PDFs linked in a piece are included when it is published. Private demo bundles require a separate release.
+Select body text and click Highlight, or press Ctrl+Shift+H. Add an optional comment and press Enter. Click the passage to change the comment or remove the highlight. Highlights are private reminders for a later citation pass. In synced drafts, each marked run carries a highlightId and the optional comment lives in the draft's highlightComments map under that ID. A passage can span multiple runs. Publishing excludes these markers and comments.
+
+The media pane supports image and PDF previews, YouTube, hosted MP4 and sandboxed interactive demos. Media files are prepared separately. Private images and PDFs linked in a piece are included when it is published. Private demo bundles require a separate release.
 
 ## Organization
 

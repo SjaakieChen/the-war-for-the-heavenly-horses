@@ -61,9 +61,7 @@ async function begin(page){const request=page.waitForRequest(r=>r.url().endsWith
   {
    const {context,page,errors}=await start(browser,'clean');
    assert.equal(await page.locator('#note-preview .citation').count(),2);
-   await page.locator('#note-preview').getByRole('button',{name:'Edit note'}).click();
-   await page.locator('#note-text').fill('Updated explanation.\nSecond line.');await page.locator('#note-form [type="submit"]').click();await green(page);
-   assert.deepEqual((await state(page,'clean')).notes[0].citations,draft('clean').notes[0].citations,'editing note prose retains its multiple source citations');
+   assert.equal(await page.locator('#note-preview button').count(),0,'existing notes render without obsolete editing controls');
    await begin(page);
    await page.locator('#body').evaluate(body=>{const text=body.lastElementChild.firstChild;window.savedCaretNode=text;body.focus();const range=document.createRange();range.setStart(text,4);range.collapse(true);getSelection().removeAllRanges();getSelection().addRange(range);});
    pending();await completed(page);await green(page);
@@ -71,7 +69,7 @@ async function begin(page){const request=page.waitForRequest(r=>r.url().endsWith
    assert.equal(saved.doc[0].runs[1].link,publicPDF);assert.equal(saved.doc[0].runs[3].link,publicFragment);
    assert.equal(saved.references[0].url,publicImage);assert.equal(saved.references[0].savedUrl,publicPDF);
    assert.equal(saved.references[0].note,'Literal '+privatePDF);assert.deepEqual(saved.savedVersions,draft('clean').savedVersions);
-   assert.equal(saved.notes[0].text,'Updated explanation.\nSecond line.');assert.deepEqual(saved.notes[0].citations,draft('clean').notes[0].citations);
+   assert.equal(saved.notes[0].text,draft('clean').notes[0].text);assert.deepEqual(saved.notes[0].citations,draft('clean').notes[0].citations);
    assert.equal(await page.locator('#note-preview .citation').count(),2);
    assert.equal(saved.sourceSha,entries[0].sourceSha);assert.equal(saved.pendingPublication,undefined);
    assert.equal(await navCount(page,'Media clean','edits'),0);assert.equal(await navCount(page,'Media clean','published'),1);

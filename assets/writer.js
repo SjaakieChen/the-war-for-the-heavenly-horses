@@ -23,7 +23,7 @@
     drafts=drafts.filter(d=>!deletedDrafts.has(d.id));baseline=structuredClone(drafts);
     active=sessionStorage.getItem(key+'-active') || active;
     previewPath=sessionStorage.getItem(key+'-published-preview') || '';
-  } catch { $('index-status').textContent='Could not read stored drafts. Use Import JSON if needed.'; saveFailed=true; }
+  } catch { $('index-status').textContent='Could not read stored drafts. Check this browser’s storage before continuing.'; saveFailed=true; }
   let initialPlaceholder='';
   if(!drafts.length) {const blank=newDraft();initialPlaceholder=blank.id;drafts.push(blank);}
   if(!drafts.some(d=>d.id===active)) active=drafts[0].id;
@@ -31,6 +31,27 @@
   function leavePublishedPreview(){publishedPreview=null;previewPath='';sessionStorage.removeItem(key+'-published-preview');}
   const privateOrigin='https://yoga-jiaqi.taile0df21.ts.net:8447';
   const isPrivate=document.body.dataset.privateDesk==='true';
+  const blankDraft=d=>!d.pendingTitle && !d.sourcePath && !d.targetPath && !d.title.trim() && !d.quote.trim() && !d.doc.some(b=>b.runs.some(r=>r.text.trim() || r.reference || r.note));
+  const openDesk=()=>window.open(privateOrigin+'/write/','_blank','noopener');
+  let feedbackTimer;
+  function message(text,temporary=false){
+    clearTimeout(feedbackTimer);
+    $('desk-message').textContent=text;$('desk-message').hidden=!text;
+    if(temporary)feedbackTimer=setTimeout(()=>message(''),4000);
+  }
+  $('dismiss-status').onclick=()=>$('publish-panel').hidden=true;
+  const sidebar=document.querySelector('.writer .sidebar');
+  function toggleList(open) {
+    sidebar.classList.toggle('open',open);
+    $('draft-toggle').setAttribute('aria-expanded',String(open));
+    $('draft-toggle').textContent=open?'Close':'Drafts';
+  }
+  $('draft-toggle').onclick=()=>toggleList(!sidebar.classList.contains('open'));
+  $('writing-main').addEventListener('pointerdown',()=>toggleList(false));
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && sidebar.classList.contains('open')){toggleList(false);$('draft-toggle').focus();}
+  });
+  let pendingLocal=0,localError=false;
   let publishing=false, authPolling=false, pendingPublishId=null, publicationRevision=0;
   const cloudBaseKey=syncKey+'-yoga-base';
   let cloudBase={drafts:[],deleted:[]}, cloudSynced='', syncTimer, syncDue=0, syncing=false, syncAgain=false, syncFailures=0, syncError='', githubHealthy=false;
@@ -40,18 +61,25 @@
   function paintPublicRefresh(state) {
     if(isPrivate)return;
     const button=$('connect-github');
-    button.dataset.connected=String(state==='ready');button.dataset.syncing=String(state==='loading');
-    const label=state==='loading'?'Refreshing published posts…':state==='ready'?'Published posts refreshed. Drafts stay in this browser. Click to refresh again.':state==='save-error'?'Local saving failed. Use Save JSON, then click to retry.':'Published posts could not refresh. Click to retry. Drafts stay in this browser.';
+    button.textContent=state==='loading'?'Refreshing…':state==='ready'?'Refresh':'Retry';button.dataset.connected=String(state==='ready');button.dataset.syncing=String(state==='loading');
+    const label=state==='loading'?'Refreshing published posts…':state==='ready'?'Published posts refreshed. Drafts stay in this browser. Click to refresh again.':state==='save-error'?'Local saving failed. Use Download backup, then click to retry.':'Published posts could not refresh. Click to retry. Drafts stay in this browser.';
     button.title=label;button.setAttribute('aria-label',label);
   }
   function paintSync() {
     const button=$('connect-github');
     if(!isPrivate)return;
     const clean=cloudSynced===JSON.stringify(draftSnapshot());
-    const good=clean && githubHealthy && !syncing && !syncError && !saveFailed && navigator.onLine;
+    if(!clean && syncError.startsWith('Saved on Yoga.'))syncError='New changes pending. GitHub could not be verified.';
+    const good=clean && !titleConflict && !pendingLocal && !localError && githubHealthy && !syncing && !syncError && !saveFailed && navigator.onLine;
+    button.textContent=saveFailed||localError?'Save failed':titleConflict?'Check title':!navigator.onLine?'Offline':syncing?'Syncing…':syncError?'Retry':good?'Synced':'Pending';
+    button.dataset.state=button.textContent;
+    if(!titleConflict && !saveFailed)$('save-status').textContent=localError?'Could not save. Download a backup.':pendingLocal?'Saving…':!navigator.onLine?'Offline · Saved on this device only':syncError || (clean?'Saved on Yoga':'Saved on this device · Waiting for Yoga');
     button.dataset.connected=String(good);button.dataset.syncing=String(syncing || (!syncError && !clean && navigator.onLine));
-    const label=good?'Drafts synced to Yoga; GitHub checked. Click to sync again.':!navigator.onLine?'Offline. Drafts saved on this device. Sync resumes automatically when online.':syncError?syncError+' Retrying automatically. Click to retry now.':syncing?'Syncing drafts with Yoga…':'Changes waiting to sync with Yoga.';
+    const label=saveFailed||localError?'Local saving failed. Download a backup.':titleConflict?titleConflict:good?'Drafts synced to Yoga; GitHub checked. Click to sync again.':!navigator.onLine?'Offline. Drafts saved on this device. Sync resumes automatically when online.':syncError?syncError+' Retrying automatically. Click to retry now.':syncing?'Syncing drafts with Yoga…':'Changes waiting to sync with Yoga.';
     button.title=label;button.setAttribute('aria-label',label);
+    if(!titleConflict && syncError && !syncing)message(syncError+(saveFailed||localError?'':' Retrying automatically.'));
+    else if(!titleConflict && $('desk-message').dataset.sync)message('');
+    $('desk-message').dataset.sync=syncError && !syncing?'yes':'';
   }
   function queueSync(delay) {
     if(!navigator.onLine)return;
@@ -75,7 +103,7 @@
     if(!navigator.onLine){paintSync();return;}
     syncing=true;syncError='';paintSync();
     try {
-      if(!await save())throw new Error('Local saving failed. Use Save JSON.');
+      if(!await save())throw new Error('Local saving failed. Use Download backup.');
       for(let attempt=0;attempt<4;attempt++) {
         const remote=await api('/api/drafts',undefined,syncTimeout);
         if(!Array.isArray(remote.drafts) || !remote.drafts.every(acceptDraft) || !Array.isArray(remote.deleted))throw new Error('Invalid saved drafts on Yoga.');
@@ -85,7 +113,7 @@
           const latest=sync.merge(baseline,drafts,local,[...deletedDrafts],()=>crypto.randomUUID());
           if(remote.drafts.length && initialPlaceholder) {
             const blank=latest.drafts.find(d=>d.id===initialPlaceholder);
-            if(blank && !blank.title && !blank.quote && !blank.doc.some(b=>b.runs.some(r=>r.text.trim() || r.reference || r.note))) {
+            if(blank && blankDraft(blank)) {
               latest.drafts=latest.drafts.filter(d=>d.id!==initialPlaceholder);latest.deleted.push(initialPlaceholder);
             }
           }
@@ -93,12 +121,12 @@
           const serverBase=cloudBase.drafts.filter(d=>remote.drafts.some(r=>r.id===d.id) || remote.deleted.includes(d.id));
           const merged=sync.merge(serverBase,latest.drafts,remote,latest.deleted,()=>crypto.randomUUID());
           if(!merged.drafts.length)merged.drafts.push(newDraft());
-          outgoing={drafts:merged.drafts,deleted:merged.deleted};
+          outgoing=structuredClone({drafts:merged.drafts,deleted:merged.deleted});
           const view=captureWriterView(), before=current();
           if(stored)store(backupKey,stored);
           store(syncKey,JSON.stringify({version:3,...outgoing}));
           const nextActive=merged.remapped.get(active) || active;
-          restore({...outgoing,active:nextActive});
+          restore({...merged,active:nextActive});
           if(!current())active=drafts[0].id;
           baseline=structuredClone(drafts);deletedDrafts=new Set(merged.deleted);
           cloudBase={drafts:remote.drafts,deleted:remote.deleted};store(cloudBaseKey,JSON.stringify(cloudBase));
@@ -106,16 +134,18 @@
         });
         try {
           const saved=await api('/api/drafts',{revision:remote.revision,...outgoing},syncTimeout);
+          if(!Number.isInteger(saved.revision) || !sync.same(saved.drafts,outgoing.drafts) || !sync.same(saved.deleted,outgoing.deleted))
+            throw new Error('Yoga did not confirm these changes. Retrying sync.');
           cloudBase={drafts:saved.drafts,deleted:saved.deleted};
           store(cloudBaseKey,JSON.stringify(cloudBase));cloudSynced=JSON.stringify(cloudBase);
           break;
         }catch(error){if(error.status!==409 || attempt===3)throw error;}
       }
-      const [session,indexOK]=await Promise.all([api('/api/session?fresh=1',undefined,syncTimeout),refreshIndex()]);
+      const [session,indexOK]=await Promise.all([api('/api/session?fresh=1',undefined,syncTimeout).catch(()=>({connected:false})),refreshIndex()]);
       githubHealthy=session.connected && indexOK;
-      if(!githubHealthy)throw new Error('Drafts saved on Yoga; GitHub could not be verified. Publish will offer sign-in if needed.');
+      if(!githubHealthy)throw new Error((cloudSynced===JSON.stringify(draftSnapshot())?'Saved on Yoga. ':'New changes pending. ')+'GitHub could not be verified.');
       syncFailures=0;
-      if(cloudSynced===JSON.stringify(draftSnapshot()))$('save-status').textContent='Saved on this device and synced to Yoga';
+      if(!titleConflict && cloudSynced===JSON.stringify(draftSnapshot()))$('save-status').textContent='Saved on Yoga';
     }catch(error){syncFailures++;syncError=error.message || 'Sync failed. Drafts remain saved on this device.';}
     finally{
       syncing=false;paintSync();
@@ -140,23 +170,28 @@
     }finally{clearTimeout(timer);}
   }
   function publicationStatus(text,heading='Publish') {
+    message('');
     $('publish-panel').hidden=false;$('publish-heading').textContent=heading;$('publication-status').textContent=text;
   }
-  function handoff(shouldPublish) {
-    changed();
-    const desk=window.open(privateOrigin+'/write/?import=1','horses-private-writer');
-    if(!desk){publicationStatus('Allow this site to open the private writing desk, then click Publish again.');return;}
-    publicationStatus('Opening your private desk on Yoga. Tailscale must be connected. Your drafts remain saved here.');
-    const transfer={version:3,drafts,active,deleted:[...deletedDrafts]};
+  function handoff() {
+    if(blankDraft(current()) || writingState(current())==='published'){openDesk();return;}
+    const desk=window.open(privateOrigin+'/write/?import=1','_blank');
+    if(!desk){message('Allow pop-ups to open the private desk. Your draft stays here.');return;}
+    message('Connecting to Yoga over Tailscale…');
+    const transfer={version:3,drafts:[structuredClone(current())],active,deleted:[]};
     function receive(event) {
       if(event.origin!==privateOrigin || event.source!==desk)return;
-      if(event.data?.type==='horses-desk-ready')desk.postMessage({type:'horses-desk-import',data:transfer,publish:shouldPublish},privateOrigin);
-      if(event.data?.type==='horses-desk-imported'){window.removeEventListener('message',receive);publicationStatus('Drafts transferred. Continue in the private writing desk on Yoga.');}
+      if(event.data?.type==='horses-desk-ready')desk.postMessage({type:'horses-desk-import',data:transfer},privateOrigin);
+      if(event.data?.type==='horses-desk-imported'){
+        window.removeEventListener('message',receive);clearTimeout(timer);
+        message(event.data.conflict?'A different copy exists on Yoga. Both are kept.':'Opened in the private desk. Check sync there before closing.');
+      }
     }
-    window.addEventListener('message',receive);setTimeout(()=>window.removeEventListener('message',receive),120000);
+    window.addEventListener('message',receive);
+    const timer=setTimeout(()=>{window.removeEventListener('message',receive);message('No reply from Yoga. Check Tailscale and retry. This draft stays here.');},45000);
   }
   async function connectGitHub() {
-    if(!isPrivate){handoff(false);return;}
+    if(!isPrivate){handoff();return;}
     if(authPolling)return;
     authPolling=true;$('connect-github').disabled=true;
     try {
@@ -172,7 +207,7 @@
           $('github-login').hidden=true;connectionStatus(true);
           publicationStatus('Connected as '+state.login+'. Yoga will remember this connection.');
           const pending=pendingPublishId;pendingPublishId=null;
-          if(pending && active===pending)await publishCurrent();
+          if(pending && active===pending)publicationStatus('Connected. Review your draft and click Publish when ready.');
           return;
         }
         if(state.code){$('github-code').textContent=state.code;$('github-login').hidden=false;publicationStatus('Finish sign-in on GitHub, then return here.','Connect GitHub');}
@@ -192,7 +227,7 @@
         if(!ownsStatus())return;
         if(result.status==='completed') {
           publicationStatus(result.conclusion==='success'?'“'+title+'” '+(removed?'has been removed from the public site.':'is live.'):result.conclusion==='cancelled'?'Saved to GitHub. A newer site update replaced this build.':'Saved to GitHub, but the site build failed. Your writing is safe in GitHub.',result.conclusion==='success'?(removed?'Deleted':'Published'):'Saved to GitHub');
-          if(result.conclusion==='success')refreshIndex();
+          if(result.conclusion==='success'){if(!removed)$('view-published').hidden=false;refreshIndex();}
           return;
         }
       }catch{if(ownsStatus())publicationStatus('Saved to GitHub. Deployment status is unavailable; the site may still be updating.','Saved to GitHub');return;}
@@ -204,14 +239,18 @@
     let publishingDraft;
     try {
       changed();if(titleConflict)throw new Error(titleConflict);
+      if(!isPrivate){handoff();return;}
       let d=current();publishingDraft=d;core.prepare(d);
-      if(!isPrivate){handoff(true);return;}
+      const requested=writingFingerprint(d);
       publishing=true;publicationRevision++;$('publish').disabled=true;$('publish').textContent='Publishing…';$('view-published').hidden=true;
       const session=await api('/api/session',undefined,syncTimeout);
       connectionStatus(session.connected);
       if(!session.connected){pendingPublishId=d.id;publishing=false;$('publish').disabled=false;$('publish').textContent='Publish';await connectGitHub();return;}
-      await refreshIndex();
-      d=drafts.find(item=>item.id===d.id) || d;publishingDraft=d;
+      if(!await refreshIndex())throw new Error('Could not verify the current publication. Check your connection and retry.');
+      d=drafts.find(item=>item.id===d.id);
+      if(!d || d.id!==active || publishedPreview || titleConflict || requested!==writingFingerprint(d))
+        throw new Error('The draft changed during the check. Review it and click Publish again.');
+      publishingDraft=d;
       const titleKey=value=>value.normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase();
       if(published.some(p=>p.kind===d.kind && p.path!==d.sourcePath && p.path!==d.targetPath && titleKey(p.title)===titleKey(d.title)))throw new Error((d.kind==='page'?'An archive entry':'A post')+' with this title already exists. Open it to edit, or choose a different title.');
       // Keep the exact request for a safe retry if the response is lost.
@@ -228,7 +267,7 @@
       const permalink=permalinkLine?JSON.parse(permalinkLine[1]):null;
       const previousSourceShaLine=prepared.content.match(/^previous_source_sha: (.+)$/m);
       const previousSourceSha=previousSourceShaLine?JSON.parse(previousSourceShaLine[1]):undefined;
-      if(!await save())throw new Error('Could not save the publication request. Use Save JSON before trying again.');
+      if(!await save())throw new Error('Could not save the publication request. Use Download backup before trying again.');
       publicationStatus('Sending “'+submitted.title+'” to GitHub…');
       const result=await api('/api/publish',{path:prepared.path,content:prepared.content,baseSha:prepared.baseSha},120000,'Publishing response timed out. Your draft is saved; retry safely.');
       const replacements=result.linkReplacements || {}, publicSubmitted=core.replaceDraftLinks(submitted,replacements);
@@ -259,7 +298,7 @@
       if(result.mediaPublished || Object.keys(replacements).length)window.dispatchEvent(new CustomEvent('blog-media-published'));
       const slug=prepared.path.split('/').pop().replace(/^\d{4}-\d{2}-\d{2}-/,'').replace(/\.md$/,'');
       if(current()?.id===submitted.id) {
-        $('view-published').href='https://sjaakiechen.github.io/the-war-for-the-heavenly-horses'+(saved.permalink || '/posts/'+slug+'/');$('view-published').hidden=false;
+        $('view-published').href='https://sjaakiechen.github.io/the-war-for-the-heavenly-horses'+(saved.permalink || '/posts/'+slug+'/');$('view-published').hidden=!!result.commit;
         publicationStatus(result.unchanged?'This version is already saved on GitHub.':'Saved to GitHub. The site is updating…','Saved to GitHub');
       }
       if(result.commit)watchDeployment(result.commit,submitted.title,false,submitted.id);
@@ -268,7 +307,12 @@
   }
   function updateDeleteButton() {
     const state=writingState(current());
-    $('delete-draft').hidden=!!publishedPreview || state==='published';
+    const d=current();
+    if(!isPrivate)$('publish').textContent=blankDraft(d) || state==='published'?'Open Yoga ↗':'Send to Yoga ↗';
+    $('publish').title=isPrivate?'Make this '+(d.kind==='page'?'archive entry':'post')+' public':blankDraft(d)||state==='published'?'Open the synced desk over Tailscale':'Copy only this draft to the private desk for review';
+    $('desk-mode').textContent=isPrivate?(publishedPreview?'Live copy · Resume edits to continue':d.kind==='page'?'Archive · Separate from the timeline':state==='edit'?'Unpublished changes':'Private until published'):'Browser only · Open Yoga over Tailscale to sync and publish';
+    $('desk-mode').hidden=isPrivate && state==='published' && !publishedPreview;
+    $('delete-draft').hidden=!!publishedPreview || state==='published' || (blankDraft(d) && drafts.length===1);
     $('delete-draft').textContent=state==='edit'?'Discard edits':'Delete draft';
     $('delete-draft').disabled=publishing;
     $('delete-post').hidden=!isPrivate || !current().sourcePath;
@@ -281,7 +325,7 @@
     changed();const d=current(),editing=writingState(d)==='edit';deletionTarget={id:d.id,draftOnly:true,sourcePath:d.sourcePath};
     $('delete-heading').textContent=editing?'Discard unpublished edits?':'Delete draft?';
     $('delete-description').textContent=(editing?'Discard changes to “':'Delete “')+(d.title || 'Untitled draft')+'”?';
-    $('delete-detail').textContent=editing?'The published version stays on the site. These unpublished changes will be removed from your synced writing desk.':'This removes the draft from your synced writing desk.';
+    $('delete-detail').textContent=(editing?'The published version stays on the site. ':'')+(isPrivate?'This removes the '+(editing?'edits':'draft')+' from all synced devices.':'This affects only this browser. Copies on Yoga stay unchanged.');
     $('confirm-delete').textContent=editing?'Discard edits':'Delete draft';
     $('delete-dialog').showModal();
   });
@@ -290,7 +334,7 @@
     changed();const d=current();deletionTarget={id:d.id,path:d.sourcePath,sha:d.sourceSha,title:d.title};
     $('delete-heading').textContent=d.kind==='page'?'Delete archive entry?':'Delete published post?';
     $('delete-description').textContent='Remove “'+d.title+'” from the public site?'+(d.kind==='page'?' Existing references to this archive entry will stop working.':'');
-    $('delete-detail').textContent='This also removes its local draft copies. The original remains recoverable from GitHub history.';
+    $('delete-detail').textContent='This also removes synced copies and unpublished edits. The published version remains in GitHub history.';
     $('confirm-delete').textContent='Delete from site';
     $('delete-dialog').showModal();
   });
@@ -302,7 +346,7 @@
       deletedDrafts.add(target.id);
       if(!await save()){
         deletedDrafts.delete(target.id);
-        $('save-status').textContent='Could not save the deletion. Your draft has been kept. Use Save JSON before closing.';
+        $('save-status').textContent='Could not save the deletion. Your draft has been kept. Use Download backup before closing.';
         return;
       }
       if(pendingPublishId===target.id)pendingPublishId=null;
@@ -314,12 +358,12 @@
     publishing=true;publicationRevision++;$('publish').disabled=true;updateDeleteButton();$('view-published').hidden=true;
     try {
       publicationStatus('Removing “'+target.title+'” from GitHub…','Deleting');
-      const result=await api('/api/delete',{path:target.path,baseSha:target.sha});
+      const result=await api('/api/delete',{path:target.path,baseSha:target.sha},syncTimeout,'Deletion could not be confirmed. Refresh before trying again.');
       removedPaths.add(target.path);published=published.filter(p=>p.path!==target.path);
       if(previewPath===target.path)leavePublishedPreview();
       for(const d of drafts)if(d.sourcePath===target.path)deletedDrafts.add(d.id);
       const saved=await save();load();
-      publicationStatus(!saved?'Removed from GitHub, but local draft cleanup could not be saved. Use Save JSON before closing.':result.alreadyRemoved?'Already removed from GitHub.':'Removed from GitHub and your drafts. The public site is updating…','Deleted from GitHub');
+      publicationStatus(!saved?'Removed from GitHub, but local draft cleanup could not be saved. Use Download backup before closing.':result.alreadyRemoved?'Already removed from GitHub.':'Removed from GitHub and your drafts. The public site is updating…','Deleted from GitHub');
       if(result.commit)watchDeployment(result.commit,target.title,true);
     }catch(error){
       if(error.status===409){const d=drafts.find(d=>d.id===target.id);if(d)d.conflict=true;save();refreshIndex();}
@@ -327,6 +371,93 @@
       publicationStatus(error.message,'Deletion not confirmed');
     }finally{publishing=false;$('publish').disabled=false;updateDeleteButton();}
   });
+  // Native highlight operations keep Undo, paragraph boundaries and existing links.
+  let editingHighlight=0;
+  function highlightId(node) {
+    const match=/^rgb\((\d+), (\d+), (\d+)\)$/.exec(node.style.backgroundColor);
+    if(!match)return 0;
+    const [,r,g,b]=match.map(Number);
+    return r>=240 && g>=218 && g<=249 && b>=64 && b<=191 ? ((r-240)<<12)+((g-218)<<7)+b-64 : 0;
+  }
+  function markedNodes(id) {
+    return [...$('body').querySelectorAll('[style]')].filter(n=>highlightId(n)===id);
+  }
+  function closeHighlight() {
+    editingHighlight=0;$('comment-panel').hidden=true;$('comment-text').value='';
+  }
+  function editHighlight(id) {
+    editingHighlight=id;
+    $('comment-text').value=current().highlightComments?.[id] || '';
+    $('comment-panel').hidden=false;
+    $('comment-text').focus({preventScroll:true});
+  }
+  function colourSelection(colour) {
+    document.execCommand('styleWithCSS',false,true);
+    try{return document.execCommand('hiliteColor',false,colour);}
+    finally{document.execCommand('styleWithCSS',false,false);}
+  }
+  function highlightSelection() {
+    if(publishedPreview)return;
+    const liveSelection=getSelection();
+    const range=liveSelection.rangeCount && $('body').contains(liveSelection.anchorNode) && $('body').contains(liveSelection.focusNode)?liveSelection.getRangeAt(0).cloneRange():selectionRange;
+    if(!range || !$('body').contains(range.commonAncestorContainer) || !range.toString().trim()){
+      message('Select text in the body first. Click a highlight to edit its comment.');return;
+    }
+    const selected=[...$('body').querySelectorAll('[style]')].filter(n=>highlightId(n) && range.intersectsNode(n));
+    if(selected.length){
+      if(selected.every(n=>highlightId(n)===highlightId(selected[0])))editHighlight(highlightId(selected[0]));
+      else message('Choose a single highlight to edit.');
+      return;
+    }
+    const ids=new Set([...$('body').querySelectorAll('[style]')].map(highlightId));
+    let id=1+Math.floor(Math.random()*65535),tries=0;
+    while(ids.has(id) || current().highlightComments?.[id]){
+      if(++tries===65535){message('This draft has reached the highlight limit.');return;}
+      id=id%65535+1;
+    }
+    const selection=getSelection();
+    $('body').focus({preventScroll:true});selection.removeAllRanges();selection.addRange(range);
+    colourSelection(core.highlightColor(id));
+    if(!markedNodes(id).length){message('Select editable text in the body.');return;}
+    selection.collapseToEnd();selectionRange=selection.getRangeAt(0).cloneRange();
+    changed();editHighlight(id);
+  }
+  $('highlight').addEventListener('mousedown',e=>e.preventDefault());
+  $('highlight').addEventListener('click',highlightSelection);
+  $('body').addEventListener('keydown',e=>{
+    if((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase()==='h'){e.preventDefault();highlightSelection();}
+  });
+  $('body').addEventListener('click',e=>{
+    if(publishedPreview || e.target.closest('a') || !getSelection().isCollapsed)return;
+    const mark=e.target.closest('[style*="background-color"]');
+    if(mark && highlightId(mark))editHighlight(highlightId(mark));else closeHighlight();
+  });
+  $('comment-text').addEventListener('input',()=>{
+    if(!editingHighlight || publishedPreview)return;
+    const draft=current(),comments=draft.highlightComments ||= {};
+    if($('comment-text').value)comments[editingHighlight]=$('comment-text').value;
+    else delete comments[editingHighlight];
+    draft.updatedAt=new Date().toISOString();message('');save();
+  });
+  function finishHighlight(remove=false){
+    const id=editingHighlight,nodes=markedNodes(id);closeHighlight();
+    if(!nodes.length || publishedPreview)return;
+    const range=document.createRange(),selection=getSelection();
+    range.setStartBefore(nodes[0]);range.setEndAfter(nodes.at(-1));
+    $('body').focus({preventScroll:true});selection.removeAllRanges();selection.addRange(range);
+    if(remove){
+      colourSelection('transparent');
+      if(!markedNodes(id).length && current().highlightComments)delete current().highlightComments[id];
+      changed();
+    }
+    selection.collapseToEnd();
+    // Start the next word outside the marker, even when it ends the paragraph.
+    if(!remove)colourSelection('transparent');
+    selectionRange=selection.getRangeAt(0).cloneRange();
+  }
+  $('remove-highlight').onclick=()=>finishHighlight(true);
+  $('comment-panel').onsubmit=e=>{e.preventDefault();finishHighlight();};
+  $('comment-text').onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();finishHighlight();}};
   function readDocument(container) {
     const blocks=[]; let runs=[];
     const flush=()=>{if(runs.length){blocks.push({runs});runs=[];}};
@@ -352,6 +483,10 @@
       const block=['p','div','li','h1','h2','h3','blockquote'].includes(tag);
       if(block) flush();
       const next={...marks};
+      if(container===$('body') && node.style.backgroundColor) {
+        const id=highlightId(node);
+        if(id)next.highlightId=id;else delete next.highlightId;
+      }
       if(tag==='a' && core.safeURL(node.getAttribute('href'))) next.link=node.getAttribute('href');
       if(['b','strong'].includes(tag) || (node.style.fontWeight==='bold' || Number(node.style.fontWeight)>=600)) next.bold=true;
       if(['i','em'].includes(tag) || node.style.fontStyle==='italic') next.italic=true;
@@ -363,8 +498,8 @@
     container.childNodes.forEach(child=>walk(child)); flush(); return blocks;
   }
   function save() {
-    if(isPrivate)paintSync();
-    if(saveFailed) { $('save-status').textContent='Autosave unavailable. Use Save JSON before closing.'; return Promise.resolve(false); }
+    if(saveFailed) { $('download').hidden=false;$('save-status').textContent='Autosave unavailable. Use Download backup before closing.'; return Promise.resolve(false); }
+    pendingLocal++;if(isPrivate)paintSync();
     const commit=()=>{
       const stored=localStorage.getItem(syncKey);
       const remote=stored?JSON.parse(stored):{drafts:baseline,deleted:[]};
@@ -387,7 +522,13 @@
       $('save-status').textContent=titleConflict || 'Saved on this device'+(current().updatedAt?' · '+new Date(current().updatedAt).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'');
       return true;
     };
-    saveQueue=saveQueue.then(()=>navigator.locks.request(syncKey,commit)).then(result=>{scheduleSync();return result;}).catch(()=>{syncError='Local saving failed.';paintSync();$('save-status').textContent='Could not save. Use Save JSON before closing.';return false;});
+    saveQueue=saveQueue.then(()=>navigator.locks.request(syncKey,commit)).then(result=>{
+      pendingLocal--;localError=false;$('download').hidden=true;scheduleSync();return result;
+    }).catch(()=>{
+      pendingLocal--;localError=true;syncError='Local saving failed.';$('download').hidden=false;
+      if(isPrivate)paintSync();else paintPublicRefresh('save-error');
+      $('save-status').textContent='Could not save. Use Download backup before closing.';return false;
+    });
     return saveQueue;
   }
   window.addEventListener('storage',event=>{if(event.key===syncKey && event.newValue)save();});
@@ -446,12 +587,12 @@
       b.dataset.writingState=section;
       if(id===selected) b.setAttribute('aria-current','page');
       if(label) {const small=document.createElement('span');small.className='draft-label';small.textContent=label;b.append(small);}
-      b.addEventListener('click',click);nav.append(b);
+      b.addEventListener('click',()=>{toggleList(false);click();$('writing-main').scrollTop=0;});nav.append(b);
     }
     for(const [state,label,field] of [['draft','Drafts','createdAt'],['edit','Edits','updatedAt']]) {
       heading(label);
       [...drafts].filter(d=>writingState(d)===state).sort(newestFirst(field)).forEach(d=>{
-        item(d.title,d.id,()=>{leavePublishedPreview();active=d.id;load();save();},d.kind==='page'?'Archive':null);
+        item(d.pendingTitle || d.title || d.doc.flatMap(b=>b.runs.map(r=>r.text)).join(' ').trim().slice(0,42) || d.quote.slice(0,42),d.id,()=>{leavePublishedPreview();active=d.id;load();save();},d.kind==='page'?'Archive':null);
       });
     }
     heading('Published');
@@ -464,7 +605,7 @@
     sidebar.scrollTop=scroll;
   }
   function timestamp(entry) {
-    if(!entry.publishedAt) {$('post-time').textContent=entry.recoveredFrom?'Recovered unpublished writing. The original version is kept in Save JSON.':'Publication time is added automatically.';return;}
+    if(!entry.publishedAt) {$('post-time').textContent=entry.recoveredFrom?'Recovered unpublished writing.':'';return;}
     const format=s=>{const d=new Date(s);return new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',day:'numeric',month:'long',year:'numeric'}).format(d);};
     $('post-time').textContent=format(entry.publishedAt)+(entry.editedAt?' · Edited '+format(entry.editedAt):'');
   }
@@ -472,19 +613,25 @@
   function load(preserveEditing=false) {
     titleConflict='';$('title').removeAttribute('aria-invalid');
     const d=current();
+    if(editingHighlight && !d.doc.some(b=>b.runs.some(r=>r.highlightId===editingHighlight)))closeHighlight();
     for(const id of ['title','quote'])if(!preserveEditing || $(id).textContent!==d[id])$(id).textContent=d[id];
-    const html=core.render(d.doc,d.references,core.referenceKey(d),d.notes);
+    const html=core.render(d.doc,d.references,core.referenceKey(d),d.notes,true);
     // Sync also changes history and publication metadata. Leave unchanged writing
     // nodes in place so the browser retains its caret, composition and undo state.
-    const replaceBody=!preserveEditing || core.render(readDocument($('body')),d.references,core.referenceKey(d),d.notes)!==html;
+    const replaceBody=!preserveEditing || core.render(readDocument($('body')),d.references,core.referenceKey(d),d.notes,true)!==html;
     if(replaceBody)$('body').innerHTML=html;
     $('kind').value=d.kind;$('kind').disabled=!!d.sourcePath || !!d.targetPath;
     for(const id of ['title','quote','body']){$(id).contentEditable=publishedPreview?'false':id==='body'?'true':'plaintext-only';$(id).setAttribute('aria-readonly',String(!!publishedPreview));}
-    for(const button of document.querySelectorAll('[data-command],#add-reference,#add-note,#restore'))button.disabled=!!publishedPreview;
+    for(const button of document.querySelectorAll('[data-command],#highlight'))button.disabled=!!publishedPreview;
     $('publish').hidden=!!publishedPreview;$('resume-edits').hidden=!publishedPreview;$('published-version').hidden=!publishedPreview;
     // Background sync can refresh publication metadata without changing the
     // selected writing. Keep its result and public link visible through that.
-    if(!preserveEditing){$('publish-panel').hidden=true;$('view-published').hidden=true;}
+    if(!preserveEditing){closeHighlight();message('');$('publish-panel').hidden=true;$('view-published').hidden=true;}
+    if(d.pendingTitle!==undefined){
+      $('title').textContent=d.pendingTitle;$('kind').value=d.pendingKind;
+      titleConflict='Check this duplicate title before publishing.';
+      $('title').setAttribute('aria-invalid','true');message(titleConflict);
+    }
     if(replaceBody)selectionRange=null;timestamp(d);empties();renderNav();
     renderReferencePreview();
     updateDeleteButton();
@@ -497,9 +644,12 @@
   function changed() {
     if(publishedPreview)return;
     const d=current(),title=$('title').textContent,kind=$('kind').value;
+    if(editingHighlight && !markedNodes(editingHighlight).length)closeHighlight();
     titleConflict=duplicateTitle(title,{...d,kind})?'This title already exists. Open the existing draft or post, or choose another title.':'';
-    if(!titleConflict){d.title=title;d.kind=kind;}
+    if(!titleConflict){d.title=title;d.kind=kind;delete d.pendingTitle;delete d.pendingKind;}
+    else {d.pendingTitle=title;d.pendingKind=kind;}
     $('title').setAttribute('aria-invalid',String(!!titleConflict));
+    message(titleConflict);
     d.quote=$('quote').textContent;d.doc=readDocument($('body'));d.updatedAt=new Date().toISOString();
     $('publish-panel').hidden=true;empties();renderNav();renderReferencePreview();updateDeleteButton();save();
   }
@@ -517,12 +667,13 @@
     resetTypingFormat();
     changed();
   });
-  const toolbar=document.querySelector('.editor-tools');
+  const toolbar=document.querySelector('.editor-chrome');
   new ResizeObserver(()=>{
     $('writing-main').style.scrollPaddingTop=(toolbar.offsetHeight+16)+'px';
   }).observe(toolbar);
   for(const id of ['title','quote','body']) $(id).addEventListener('input',changed);
-  for(const id of ['title','quote']) $(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('body').focus();}});
+  for(const id of ['title','quote'])$(id).addEventListener('focus',()=>{closeHighlight();selectionRange=null;});
+  for(const id of ['title','quote']) $(id).addEventListener('keydown',e=>{if(e.key==='Enter' && !e.isComposing){e.preventDefault();$('body').focus();}});
   $('kind').addEventListener('change',changed);
   $('body').addEventListener('paste',e=>{
     e.preventDefault(); const html=e.clipboardData.getData('text/html'); let doc;
@@ -551,9 +702,9 @@
   });
   $('new-draft').addEventListener('click',()=>{
     leavePublishedPreview();
-    const blank=drafts.find(d=>!d.title.trim());
+    toggleList(false);const blank=drafts.find(d=>d.kind==='post' && blankDraft(d));
     const d=blank || newDraft();if(!blank)drafts.unshift(d);
-    active=d.id;load();save();$('title').focus();
+    active=d.id;load();save();$('writing-main').scrollTop=0;$('title').focus();
   });
   function openPublished(entry) {
     const existing=drafts.find(d=>d.sourcePath===entry.path);
@@ -583,7 +734,15 @@
     leavePublishedPreview();if(draft)active=draft.id;load();save();
   });
   $('publish').addEventListener('click',publishCurrent);
-  $('connect-github').addEventListener('click',syncDesk);
+  $('connect-github').addEventListener('click',async()=>{
+    if(!navigator.onLine){message('Offline. Reconnect to retry.',true);return;}
+    if(syncing){message('A sync is already running.',true);return;}
+    if(titleConflict){message(titleConflict);$('title').focus();return;}
+    message('');
+    await syncDesk();
+    if(isPrivate && $('connect-github').dataset.connected==='true')message('Synced with Yoga just now.',true);
+    if(!isPrivate)message($('connect-github').dataset.connected==='true'?'Posts refreshed. Drafts stay in this browser.':'Refresh failed. Check your connection.',true);
+  });
   function captureWriterView() {
     return {draft:active,positions:[$('writing-main'),document.querySelector('.sidebar')].map(el=>({el,top:el.scrollTop,left:el.scrollLeft}))};
   }
@@ -631,54 +790,12 @@
     const sameDraft=view.draft===active, selection=sameDraft?captureEditorSelection():null;
     load(sameDraft);restoreEditorSelection(selection);restoreWriterView(view);
   }
-  let referenceTarget='body', referenceRange=null, importedCitation=false, referenceView=null;
-  let editingNote=null, noteRange=null, noteView=null;
-  for(const id of ['add-reference','add-note','restore']) $(id).addEventListener('mousedown',event=>event.preventDefault());
-  $('reference-dialog').addEventListener('close',()=>restoreWriterView(referenceView));
-  $('note-dialog').addEventListener('close',()=>restoreWriterView(noteView));
-  function openNote(id=null) {
-    noteView=captureWriterView();
-    editingNote=id;noteRange=selectionRange?.cloneRange();
-    $('note-heading').textContent=id?'Edit explanation':'Add an explanation';
-    $('note-text').value=id?(current().notes || []).find(n=>n.id===id)?.text || '':'';
-    $('note-error').textContent='';$('note-remove').hidden=!id;
-    $('note-dialog').showModal();$('note-text').focus();restoreWriterView(noteView);
-  }
-  $('add-note').addEventListener('click',()=>openNote());
-  $('note-cancel').addEventListener('click',()=>$('note-dialog').close());
-  $('note-form').addEventListener('submit',e=>{
-    e.preventDefault();const text=$('note-text').value.trim();
-    if(!text){$('note-error').textContent='Write an explanation first.';return;}
-    const d=current();d.notes ||= [];
-    if(editingNote){const note=d.notes.find(n=>n.id===editingNote);if(note)note.text=text;}
-    else {
-      const note={id:crypto.randomUUID(),text};d.notes.push(note);
-      $('note-dialog').close();$('body').focus({preventScroll:true});const selection=window.getSelection();
-      const range=noteRange && $('body').contains(noteRange.commonAncestorContainer)?noteRange:document.createRange();
-      if(range!==noteRange)range.selectNodeContents($('body'));
-      range.collapse(false);selection.removeAllRanges();selection.addRange(range);
-      document.execCommand('insertHTML',false,core.noteMarker(note.id,d.notes,core.referenceKey(d)).replace(' contenteditable="false"','')+'&nbsp;');
-      $('body').querySelectorAll('[data-note]').forEach(marker=>marker.contentEditable='false');
-    }
-    $('note-dialog').close();changed();restoreWriterView(noteView);
-  });
-  $('note-remove').addEventListener('click',()=>{
-    if(!editingNote)return;
-    current().notes=(current().notes || []).filter(n=>n.id!==editingNote);
-    $('body').querySelectorAll('[data-note]').forEach(marker=>{if(marker.dataset.note===editingNote)marker.remove();});
-    $('note-dialog').close();changed();restoreWriterView(noteView);
-  });
   function renderNotePreview() {
     const d=current(), key=core.referenceKey(d), notes=core.usedNotes(d.doc,d.notes);
     $('note-preview').innerHTML=core.renderNotes(d.doc,d.notes,key,core.usedReferences(d));
     $('body').querySelectorAll('[data-note]').forEach(marker=>{
       const i=notes.findIndex(n=>n.id===marker.dataset.note), a=marker.querySelector('a');
       if(a){a.textContent=i<0?'*?':'*'.repeat(i+1);a.href='#'+key+'-note-'+(i+1);a.removeAttribute('target');a.removeAttribute('rel');a.setAttribute('aria-label','Explanation '+(i+1));}
-    });
-    $('note-preview').querySelectorAll('li').forEach((li,i)=>{
-      if(publishedPreview)return;
-      const button=document.createElement('button');button.type='button';button.className='edit-reference';button.textContent='Edit note';
-      button.addEventListener('click',()=>openNote(notes[i].id));li.querySelector('.note-text').append(button);
     });
   }
   function renderReferencePreview() {
@@ -693,163 +810,31 @@
       else {link.textContent='['+(index+1)+']';link.href='#'+key+'-'+(index+1);link.setAttribute('aria-label','Reference '+(index+1)+(marker.dataset.locator?', '+marker.dataset.locator:''));}
     });
     $('reference-preview').innerHTML=core.renderReferences(refs,key);
-    $('quote-source').hidden=!!publishedPreview || !d.quote.trim();
     $('quote-block').hidden=!!publishedPreview && !d.quote.trim();
     $('quote-citation').innerHTML=d.quote.trim() && d.quoteReference?core.citation(d.quoteReference,refs,key,d.quoteLocator || ''):'';
-    $('cite-quote').textContent=d.quoteReference?'Edit quote source':'Choose quote source';
-    $('reference-preview').querySelectorAll('li').forEach((li,i)=>{
-      if(publishedPreview)return;
-      const button=document.createElement('button');button.type='button';button.className='edit-reference';button.textContent='Edit source';
-      button.addEventListener('click',()=>openReference('edit',refs[i].id));li.append(button);
-    });
   }
-  function fillReference(r={}) {
-    for(const [field,name] of [['title','title'],['url','url'],['author','author'],['details','details'],['saved','savedUrl'],['note','note']]) $('reference-'+field).value=r[name] || '';
-  }
-  function openReference(target='body',id='') {
-    referenceView=captureWriterView();
-    referenceTarget=target;referenceRange=selectionRange?.cloneRange();
-    importedCitation=false;$('imported-citation').hidden=true;
-    const d=current(), refs=core.usedReferences(d);
-    $('reference-form').reset();$('reference-error').textContent='';
-    $('reference-display-field').hidden=target!=='body';
-    $('reference-existing').replaceChildren(new Option('New source',''),...refs.map(r=>new Option(r.title,r.id)));
-    $('reference-page').replaceChildren(new Option('Choose an archive entry (optional)',''),...published.filter(p=>p.kind==='page').map(p=>new Option(p.title,p.url)));
-    $('reference-existing').value=id || (target==='quote'?d.quoteReference || '':'');
-    fillReference(refs.find(r=>r.id===$('reference-existing').value));
-    $('reference-locator').value=target==='quote'?d.quoteLocator || '':'';
-    $('reference-quoted').parentElement.hidden=target!=='body';
-    $('reference-quoted').disabled=!referenceRange || referenceRange.collapsed;
-    $('reference-form').querySelector('[type=submit]').textContent=target==='edit'?'Save source':target==='quote'?'Use for quote':'Insert reference';
-    $('reference-heading').textContent=target==='quote'?'Quote source':target==='edit'?'Edit source':'Add a reference';
-    $('reference-dialog').showModal();restoreWriterView(referenceView);
-  }
-  function importCitation(data) {
-    const citation=core.parseCitation(data);
-    const originalView=$('reference-dialog').open?referenceView:captureWriterView();
-    const target=$('reference-dialog').open && referenceTarget==='quote'?'quote':'body';
-    if($('reference-dialog').open)$('reference-dialog').close();
-    openReference(target);
-    referenceView=originalView;
-    const existing=(current().references || []).find(r=>r.url===citation.source.url);
-    if(existing && !Array.from($('reference-existing').options).some(option=>option.value===existing.id))$('reference-existing').add(new Option(existing.title,existing.id));
-    $('reference-existing').value=existing?.id || '';
-    fillReference(citation.source);$('reference-locator').value=citation.locator;
-    importedCitation=true;$('imported-citation').hidden=false;
-    $('citation-text').value=citation.quote;
-    $('reference-display-text').value=citation.displayText;
-    $('reference-display-style').value=citation.displayStyle;
-    $('citation-placement').value=target==='quote'?'opening-quote':citation.displayText?'body-link':!citation.quote || (referenceRange && !referenceRange.collapsed)?'body-reference':'body-quote';
-    updateCitationFields();
-    $('reference-quoted').parentElement.hidden=true;
-    $('reference-heading').textContent='Review citation';
-    $('reference-form').querySelector('[type=submit]').textContent='Insert citation';
-  }
-  function updateCitationFields() {
-    const placement=$('citation-placement').value;
-    $('reference-display-field').hidden=placement!=='body-link';
-    $('citation-quote-field').hidden=!['body-quote','opening-quote'].includes(placement);
-  }
-  $('citation-placement').addEventListener('change',updateCitationFields);
-  $('import-citation').addEventListener('click',()=>$('restore-file').click());
-  $('add-reference').addEventListener('click',()=>openReference());
-  $('cite-quote').addEventListener('click',()=>openReference('quote'));
-  $('reference-cancel').addEventListener('click',()=>$('reference-dialog').close());
-  $('reference-existing').addEventListener('change',()=>fillReference((current().references || []).find(r=>r.id===$('reference-existing').value)));
-  $('reference-page').addEventListener('change',()=>{
-    const page=published.find(p=>p.url===$('reference-page').value);
-    if(page){$('reference-existing').value='';fillReference({title:page.title,url:page.url});}
-  });
-  $('new-reference-page').addEventListener('click',()=>{
-    changed();const d={...newDraft(),kind:'page'};drafts.unshift(d);active=d.id;$('reference-dialog').close();load();save();$('title').focus();
-  });
-  $('reference-form').addEventListener('submit',e=>{
-    e.preventDefault();const d=current();
-    const placement=importedCitation?$('citation-placement').value:null;
-    const importedQuote=importedCitation?$('citation-text').value.trim():'';
-    const label=(!importedCitation && referenceTarget==='body') || placement==='body-link'?$('reference-display-text').value.trim():'';
-    if(placement==='body-link' && !label){$('reference-error').textContent='Add the text to display for this link.';return;}
-    if(importedCitation && ['body-quote','opening-quote'].includes(placement) && !importedQuote){$('reference-error').textContent='Add quoted text, or choose Reference only.';return;}
-    if(importedCitation)referenceTarget=placement==='opening-quote'?'quote':'body';
-    const r={id:$('reference-existing').value || crypto.randomUUID()};
-    for(const [field,name] of [['title','title'],['url','url'],['author','author'],['details','details'],['saved','savedUrl'],['note','note']]) r[name]=$('reference-'+field).value.trim();
-    if(!r.title || !core.safeURL(r.url) || (r.savedUrl && !core.safeURL(r.savedUrl))) {$('reference-error').textContent='Add a title and a valid https:// URL or site path.';return;}
-    d.references ||= [];const i=d.references.findIndex(ref=>ref.id===r.id);if(i<0)d.references.push(r);else d.references[i]=r;
-    const locator=$('reference-locator').value.trim();
-    if(referenceTarget==='quote') {
-      if(importedCitation)$('quote').textContent=importedQuote;
-      d.quoteReference=r.id;d.quoteLocator=locator;
-    }
-    $('reference-dialog').close();
-    if(referenceTarget==='body') {
-      $('body').focus({preventScroll:true});const selection=window.getSelection();
-      if(referenceRange && $('body').contains(referenceRange.commonAncestorContainer)) {selection.removeAllRanges();selection.addRange(referenceRange);}
-      else {const range=document.createRange();range.selectNodeContents($('body'));range.collapse(false);selection.removeAllRanges();selection.addRange(range);}
-      const quoted=!label && (importedCitation?placement==='body-quote':$('reference-quoted').checked);
-      const text=importedCitation?importedQuote:quoted?selection.toString():'';
-      if(!quoted && !label)selection.collapseToEnd();
-      const html=(quoted?'<q>'+core.escapeHTML(text)+'</q>':'')+core.citation(r.id,d.references,core.referenceKey(d),locator,label,$('reference-display-style').value)+'&nbsp;';
-      // Chromium can move a non-editable fragment outside the paragraph during insertion.
-      // Insert it inline first, then protect the citation from accidental text edits.
-      document.execCommand('insertHTML',false,html.replace(' contenteditable="false"',''));
-      $('body').querySelectorAll('[data-reference]').forEach(marker=>marker.contentEditable='false');
-    }
-    changed();restoreWriterView(referenceView);
-  });
   $('download').addEventListener('click',()=>{
     const blob=new Blob([JSON.stringify({version:2,drafts,active},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='heavenly-horses-drafts-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   });
-  function importDrafts(data,automatic=false){
-    for(const incoming of data.drafts){
-      if(automatic && deletedDrafts.has(incoming.id))continue;
-      const normalized={...incoming,doc:incoming.doc || core.plainDocument(incoming.body)};
-      const fingerprint=writingFingerprint(normalized);
-      const existing=drafts.find(d=>(d.id===incoming.id || d.importedFrom===incoming.id || (d.sourcePath && d.sourcePath===incoming.sourcePath)) && writingFingerprint(d)===fingerprint);
-      if(existing){if(automatic && incoming.id===data.active)active=existing.id;continue;}
-      const duplicate=drafts.find(d=>d.kind===incoming.kind && sync.titleKey(d.title) && sync.titleKey(d.title)===sync.titleKey(incoming.title));
-      if(duplicate){
-        const {savedVersions:ignored,...version}=normalized;
-        duplicate.savedVersions=duplicate.savedVersions || [];
-        if(!duplicate.savedVersions.some(v=>writingFingerprint(v)===fingerprint))duplicate.savedVersions.push(version);
-        if(automatic && incoming.id===data.active)active=duplicate.id;
-        continue;
-      }
-      const collision=drafts.some(d=>d.id===incoming.id) || deletedDrafts.has(incoming.id);
-      const id=collision?crypto.randomUUID():incoming.id;
-      drafts.push({...normalized,id,referenceKey:incoming.referenceKey || incoming.id,...(collision?{importedFrom:incoming.id}:{} )});
-      if(automatic && incoming.id===data.active)active=id;
+  // Only accept one explicit browser transfer. Keep both versions on a conflict.
+  function receiveDraft(incoming) {
+    const draft=structuredClone(incoming);
+    const existing=drafts.find(d=>d.id===draft.id || d.importedFrom===draft.id ||
+      (draft.sourcePath && d.sourcePath===draft.sourcePath) ||
+      (draft.title.trim() && d.kind===draft.kind && sync.titleKey(d.title)===sync.titleKey(draft.title)));
+    const same=existing && writingFingerprint(existing)===writingFingerprint(draft) &&
+      sync.same(existing.doc,draft.doc) && sync.same(existing.highlightComments,draft.highlightComments);
+    leavePublishedPreview();
+    if(same){active=existing.id;return false;}
+    if(existing || deletedDrafts.has(draft.id)){
+      draft.importedFrom=draft.id;draft.id=crypto.randomUUID();
+      for(const field of ['sourcePath','targetPath','sourceSha','publishedFingerprint','pendingPublication','permalink','originalDate','publishedAt','editedAt','previousPaths','previousSourceSha'])delete draft[field];
+      const title=(draft.title.trim() || 'Untitled')+' (browser copy)';
+      draft.title=title;
+      for(let n=2;duplicateTitle(draft.title,draft);n++)draft.title=title+' '+n;
     }
+    drafts.unshift(draft);active=draft.id;return !!existing;
   }
-  $('restore').addEventListener('click',()=>$('restore-file').click());
-  async function importDraftUpdate(data) {
-    if(!await save())throw new Error('Save failed. The update was not applied.');
-    const view=captureWriterView();
-    await navigator.locks.request(syncKey,()=>{
-      const stored=localStorage.getItem(syncKey), state=JSON.parse(stored);
-      const index=state.drafts.findIndex(d=>d.id===data.id), local=drafts.find(d=>d.id===data.id);
-      if(index<0 || !local || (state.deleted || []).includes(data.id))throw new Error('The draft no longer exists. Nothing was imported.');
-      if(core.updateSignature(local)!==core.updateSignature(state.drafts[index]))throw new Error('The draft changed in another tab. Save JSON again before updating.');
-      state.drafts[index]=core.applyDraftUpdate(state.drafts[index],data);
-      store(backupKey,stored);
-      store(syncKey,JSON.stringify(state));
-      restore({...state,active:data.id});baseline=structuredClone(drafts);deletedDrafts=new Set(state.deleted || []);
-    });
-    reloadWriter(view);
-    if(await save())$('index-status').textContent='Draft updated. Previous version kept in Save JSON.';
-  }
-  $('restore-file').addEventListener('change',async()=>{
-    const file=$('restore-file').files[0];if(!file)return;
-    try {
-      if(file.size>10000000)throw new Error('Backup is too large.');
-      const data=JSON.parse(await file.text());
-      if(data?.type==='blog-citation'){importCitation(data);return;}
-      if($('reference-dialog').open)throw new Error('Choose a citation JSON file here. Import draft files from the main toolbar.');
-      if(data?.type==='blog-draft-update'){await importDraftUpdate(data);return;}
-      if(!data || !Array.isArray(data.drafts) || !data.drafts.every(acceptDraft))throw new Error('Invalid draft or citation JSON.');
-      importDrafts(data);
-      saveFailed=false;renderNav();if(await save())$('index-status').textContent='JSON imported. Existing drafts kept.';
-    }catch(e){($('reference-dialog').open?$('reference-error'):$('index-status')).textContent=e.message;}finally{$('restore-file').value='';}
-  });
   let indexRequest=0, indexFlight=null;
   function refreshIndex(){
     if(indexFlight?.request===indexRequest)return indexFlight.promise;
@@ -895,17 +880,24 @@
     window.addEventListener('focus',syncDesk);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncDesk();});
     window.addEventListener('pageshow',event=>{if(event.persisted)syncDesk();});
-    window.addEventListener('online',syncDesk);
+    window.addEventListener('online',()=>{message('');syncDesk();});
     window.addEventListener('offline',()=>{clearTimeout(syncTimer);syncTimer=null;paintSync();});
     if(window.opener && new URLSearchParams(location.search).has('import')) {
       const receive=async event=>{
         if(event.origin!=='https://sjaakiechen.github.io' || event.source!==window.opener || event.data?.type!=='horses-desk-import')return;
         const data=event.data.data;if(!data || !Array.isArray(data.drafts) || !data.drafts.every(acceptDraft))return;
-        importDrafts(data,true);
-        load();if(!await save())return;event.source.postMessage({type:'horses-desk-imported'},event.origin);window.removeEventListener('message',receive);
-        history.replaceState(null,'','/write/');if(event.data.publish)publishCurrent();
+        if(data.drafts.length!==1 || data.drafts[0].id!==data.active || !data.drafts[0].doc)return;
+        const conflict=receiveDraft(data.drafts[0]);
+        load();if(!await save())return;event.source.postMessage({type:'horses-desk-imported',conflict},event.origin);window.removeEventListener('message',receive);
+        history.replaceState(null,'','/write/');message(conflict?'Kept your previous draft and opened a separate browser copy.':'Draft received. Publish when ready.');
       };
-      window.addEventListener('message',receive);window.opener.postMessage({type:'horses-desk-ready'},'https://sjaakiechen.github.io');
+      window.addEventListener('message',receive);
+      // Wait for the first read so incoming writing cannot replace an unseen remote copy.
+      const ready=setInterval(()=>{
+        if(!cloudSynced || syncing || !window.opener)return;
+        clearInterval(ready);window.opener.postMessage({type:'horses-desk-ready'},'https://sjaakiechen.github.io');
+      },100);
+      setTimeout(()=>clearInterval(ready),44000);
     }
   }
 })();

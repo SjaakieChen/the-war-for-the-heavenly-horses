@@ -25,7 +25,7 @@
   function unique(drafts){
     const result=[],remapped=new Map();
     for(const draft of drafts){
-      const i=result.findIndex(d=>(d.sourcePath && d.sourcePath===draft.sourcePath) || (d.recoveredFrom?.id && d.recoveredFrom.id===draft.recoveredFrom?.id) || (!d.recoveredFrom && !draft.recoveredFrom && d.kind===draft.kind && titleKey(d.title)===titleKey(draft.title)));
+      const i=result.findIndex(d=>(d.sourcePath && d.sourcePath===draft.sourcePath) || (d.recoveredFrom?.id && d.recoveredFrom.id===draft.recoveredFrom?.id) || (!d.recoveredFrom && !draft.recoveredFrom && d.kind===draft.kind && titleKey(d.title) && titleKey(d.title)===titleKey(draft.title)));
       if(i<0){result.push(draft);continue;}
       const previous=result[i];
       const newest=(Date.parse(draft.updatedAt)||0)>(Date.parse(previous.updatedAt)||0)?draft:previous;

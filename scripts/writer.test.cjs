@@ -183,8 +183,8 @@ test('citation JSON validates schema and URLs and preserves the quoted text',()=
   const malicious=parseCitation({...data,quote:'<img src=x onerror=alert(1)>'});
   assert.ok(!render([{runs:[{text:malicious.quote,quoted:true}]}]).includes('<img'));
 });
-test('quotes require a source, while repeated citations share a target',()=>{
-  assert.throws(()=>prepare({...draft,quote:'Quoted text'}),/reference for the opening quote/);
+test('optional epigraphs and repeated citations',()=>{
+  assert.match(prepare({...draft,quote:'Quoted text'}).content,/Quoted text/);
   assert.throws(()=>prepare({...draft,doc:[{runs:[{text:'Quoted',quoted:true}]}]}),/quotation and citation/);
   const p=prepare({...draft,references,quote:'Quoted text',quoteReference:'source-1',doc:[{runs:[{text:'One',reference:'source-1'},{text:'Two',reference:'source-1',locator:'p. 2'}]}]});
   assert.equal((p.content.match(/href="#ref-ab123456-7890-1"/g)||[]).length,2);
@@ -249,4 +249,12 @@ test('a converted page remains a post at its original public URL on later edits'
   assert.match(p.content,/^previous_paths: \["pages\/research.md"\]$/m);
   assert.doesNotMatch(p.content,/^previous_source_sha:/m,'a later edit consumes the one-time conversion token');
   assert.doesNotMatch(prepare(draft).content,/^(permalink|previous_paths|previous_source_sha):/m,'ordinary new posts retain normal routing');
+});
+
+test('highlights and private comments never enter the publication',()=>{
+  const marked={...draft,highlightComments:{42:'Private comment'},doc:[{runs:[{text:'Story text',highlightId:42,bold:true}]}]};
+  const output=prepare(marked).content;
+  assert.match(output,/<strong>Story text<\/strong>/);
+  assert.doesNotMatch(output,/highlight|comment|background-color/i);
+  assert.match(render(marked.doc,[],'test',[],true),/background-color/);
 });

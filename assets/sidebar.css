@@ -38,3 +38,11 @@
 .title-ornament { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1.8rem; color: var(--blue); font-size: 15px; }
 .title-ornament::before, .title-ornament::after { content: ""; height: 1px; width: 4rem; background: #afc0d0; }
 .title-page p { margin: .7rem 0 0; color: #586064; font-style: italic; }
+
+.open-writer { font: 14px/1.5 system-ui,sans-serif; display:inline-block; padding:10px 12px; }
+.sidebar .open-writer { margin-top:1rem; text-decoration:underline; }
+.sidebar-toggle:hover { background:#edf4f9; }
+@media(max-width:700px) {
+  .blog-shell--collapsible:has(.sidebar:not([hidden])) > .main { opacity:.5; }
+  .blog-shell--collapsible:not(.empty-book) > .main { scroll-padding-top:62px; }
+}

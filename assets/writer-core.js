@@ -92,11 +92,18 @@
     if(!used.length)return '';
     return '<section class="explanation-notes" data-notes="true" aria-label="Notes"><h2>Notes</h2><ul>'+used.map((n,i)=>'<li id="'+escapeHTML(key)+'-note-'+(i+1)+'"><span class="note-symbol" aria-label="Explanation '+(i+1)+'">'+'*'.repeat(i+1)+'</span><div class="note-text">'+escapeHTML(n.text).replace(/\n/g,'<br>')+noteCitations(n).map(source=>citation(source.reference,references,key,source.locator || '')).join('')+'</div></li>').join('')+'</ul></section>';
   }
-  function render(doc, references=[], key='preview', notes=[]) {
+  // A distinct native highlight colour per passage keeps browser Undo and
+  // rich selections intact. Only the draft renderer emits these colours.
+  function highlightColor(id) {
+    return 'rgb('+(240+(id>>12))+', '+(218+((id>>7)&31))+', '+(64+(id&127))+')';
+  }
+  function render(doc, references=[], key='preview', notes=[], editing=false) {
     if (!validDocument(doc)) throw new Error('Invalid draft text.');
     const used=usedNotes(doc,notes);
     return doc.map(block=>'<p>'+block.runs.map(run=>{
       let text=escapeHTML(run.text).replace(/\n/g,'<br>');
+      if(editing && Number.isInteger(run.highlightId) && run.highlightId>0 && run.highlightId<65536)
+        text='<span style="background-color: '+highlightColor(run.highlightId)+'">'+text+'</span>';
       if(run.underline) text='<u>'+text+'</u>';
       if(run.italic) text='<em>'+text+'</em>';
       if(run.bold) text='<strong>'+text+'</strong>';
@@ -118,7 +125,7 @@
     const references=usedReferences(draft);
     const hasReference=id=>references.some(r=>r.id===id);
     if(usedNotes(doc,notes).some(n=>noteCitations(n).some(source=>!hasReference(source.reference))))throw new Error('An explanation citation is missing its reference.');
-    if(draft.quote?.trim() && !hasReference(draft.quoteReference)) throw new Error('Choose a reference for the opening quote before publishing.');
+    if(draft.quote?.trim() && draft.quoteReference && !hasReference(draft.quoteReference)) throw new Error('The opening quote source is missing.');
     for(const block of doc)for(const run of block.runs) {
       if((run.reference && !hasReference(run.reference)) || (run.quoted && !hasReference(run.reference))) throw new Error('Every quotation and citation needs a reference.');
       if(run.note && !notes.some(n=>n.id===run.note))throw new Error('An explanation is missing. Edit or remove its asterisk before publishing.');
@@ -161,7 +168,7 @@
     delete updated.pendingPublication;
     return updated;
   }
-  const api={escapeHTML,plainDocument,validDocument,render,prepare,safeURL,replaceDraftLinks,referenceKey,citation,renderReferences,usedReferences,parseCitation,validNotes,usedNotes,noteMarker,renderNotes,updateSignature,applyDraftUpdate};
+  const api={highlightColor,escapeHTML,plainDocument,validDocument,render,prepare,safeURL,replaceDraftLinks,referenceKey,citation,renderReferences,usedReferences,parseCitation,validNotes,usedNotes,noteMarker,renderNotes,updateSignature,applyDraftUpdate};
   root.BlogWriter=api;
   if(typeof module!=='undefined' && module.exports) module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

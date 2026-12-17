@@ -16,7 +16,7 @@ permalink: /write/
 <body class="writer" data-index="{{ '/writing-index.json' | relative_url }}">
 <div class="blog-shell">
 <aside class="sidebar" aria-label="Writing navigation">
-<div class="desk-links"><a href="{{ '/' | relative_url }}">← Read</a><button id="new-draft" type="button">New draft</button></div>
+<div class="desk-links"><button id="draft-toggle" type="button" aria-controls="writing-nav" aria-expanded="false">Drafts</button><a href="{{ '/' | relative_url }}">Read ↗</a><button id="new-draft" type="button">New draft</button></div>
 <nav id="writing-nav" class="timeline" aria-label="Drafts, edits and published posts"></nav>
 <p id="index-status" class="side-status" role="status"></p>
 </aside>
@@ -26,24 +26,30 @@ permalink: /write/
 <button data-command="bold" type="button" aria-label="Bold" aria-pressed="false"><b>B</b></button>
 <button data-command="italic" type="button" aria-label="Italic" aria-pressed="false"><i>I</i></button>
 <button data-command="underline" type="button" aria-label="Underline" aria-pressed="false"><u>U</u></button>
-<button id="add-reference" type="button">Reference</button>
-<button id="add-note" type="button">* Note</button>
+<button type="button" id="highlight" title="Select a passage to highlight it and optionally leave a private comment" aria-keyshortcuts="Control+Shift+H Meta+Shift+H">Highlight</button>
 <select id="kind" aria-label="Writing type"><option value="post">Post</option><option value="page">Archive</option></select>
 <button id="publish" class="primary" type="button">Publish</button>
 <button id="resume-edits" type="button" hidden>Resume edits</button>
 <button id="delete-post" type="button" hidden>Delete post</button>
 <button id="delete-draft" type="button">Delete draft</button>
 <button id="connect-github" class="connection-dot" data-connected="false" type="button" aria-label="Refresh published posts" title="Refresh published posts"></button>
-<button id="download" type="button">Save JSON</button>
-<button id="restore" type="button">Import JSON</button><input id="restore-file" type="file" accept="application/json,.json" hidden>
+<button id="download" hidden type="button">Download backup</button>
 </div>
+<p id="desk-message" role="status" hidden></p>
+<form id="comment-panel" aria-label="Private highlight" hidden>
+<label for="comment-text">Private highlight</label>
+<input id="comment-text" type="text" placeholder="Optional comment" maxlength="2000" autocomplete="off">
+<button class="primary" type="submit">Done</button>
+<button type="button" id="remove-highlight">Remove highlight</button>
+</form>
 <section id="publish-panel" class="publish-panel" hidden aria-label="Publishing status">
-<h2 id="publish-heading">Publish</h2><p id="publication-status" role="status" aria-atomic="true"></p>
+<button id="dismiss-status" type="button" aria-label="Dismiss status">×</button><h2 id="publish-heading">Publish</h2><p id="publication-status" role="status" aria-atomic="true"></p>
 <div id="github-login" hidden><p>Enter this code on GitHub: <strong id="github-code"></strong></p><a class="button primary" href="https://github.com/login/device" target="_blank" rel="noopener noreferrer">Open GitHub sign-in ↗</a><p>Sign in as SjaakieChen. Yoga remembers your connection; your GitHub credential stays on the private server.</p></div>
 <a id="view-published" hidden target="_blank" rel="noopener noreferrer">View post ↗</a>
 </section>
 </div>
 <div class="reading-column">
+<p id="desk-mode" class="editor-status"></p>
 <p id="published-version" class="editor-status" hidden>Published version</p>
 <details id="edit-changes" class="edit-changes" hidden>
 <summary>Changes from published</summary>
@@ -55,7 +61,6 @@ permalink: /write/
 <h1 id="title" contenteditable="plaintext-only" role="textbox" aria-label="Post title" data-placeholder="Title" spellcheck="true"></h1>
 <div class="post-date" id="post-time">Publication time is added automatically.</div>
 <blockquote id="quote-block" class="quote"><span id="quote" class="editable-quote" contenteditable="plaintext-only" role="textbox" aria-label="Opening quote" data-placeholder="Opening quote (optional)" spellcheck="true"></span> <span id="quote-citation"></span></blockquote>
-<div id="quote-source" class="quote-source" hidden><button id="cite-quote" type="button">Choose quote source</button></div>
 <div id="body" class="post-body" contenteditable="true" role="textbox" aria-label="Post body" aria-multiline="true" data-placeholder="Start writing…" spellcheck="true"></div>
 <div id="note-preview"></div>
 <div id="reference-preview"></div>
@@ -70,36 +75,4 @@ permalink: /write/
 <p id="delete-detail">Matching drafts are removed too. The public site updates after deployment; the original remains recoverable from GitHub history.</p>
 <div class="actions"><button id="confirm-delete" type="button">Delete from site</button><button id="cancel-delete" type="button" autofocus>Cancel</button></div>
 </dialog>
-<dialog id="note-dialog" aria-labelledby="note-heading">
-<form id="note-form">
-<h2 id="note-heading">Add an explanation</h2>
-<label>Explanation<textarea id="note-text" rows="5" required></textarea></label>
-<p id="note-error" role="status"></p>
-<div class="actions"><button class="primary" type="submit">Save note</button><button id="note-cancel" type="button">Cancel</button><button id="note-remove" type="button" hidden>Remove note</button></div>
-</form></dialog>
-<dialog id="reference-dialog" aria-labelledby="reference-heading">
-<form id="reference-form" autocomplete="off">
-<h2 id="reference-heading">Add a reference</h2>
-<button id="import-citation" type="button">Import citation JSON</button>
-<div id="imported-citation" hidden>
-<label>Insert as<select id="citation-placement"><option value="body-quote">Quote and reference in post</option><option value="body-reference">Reference only, after selected text</option><option value="body-link">Linked text (no number)</option><option value="opening-quote">Opening quote and reference</option></select></label>
-<label id="citation-quote-field">Quoted text<textarea id="citation-text" rows="3"></textarea></label>
-</div>
-<div id="reference-display-field">
-<label>Display text (optional)<input id="reference-display-text" autocomplete="off" placeholder="Leave blank for a numbered citation"></label>
-<label>Text size<select id="reference-display-style"><option value="normal">Normal text</option><option value="small">Small text (superscript)</option></select></label>
-</div>
-<label>Use a source<select id="reference-existing"><option value="">New source</option></select></label>
-<label>Your archive<select id="reference-page"><option value="">Choose an archive entry (optional)</option></select></label>
-<label>Title<input id="reference-title" autocomplete="off" required></label>
-<label>Source URL or PDF link<input id="reference-url" autocomplete="off" required placeholder="https://…"></label>
-<label>Author / organisation<input id="reference-author" autocomplete="off"></label>
-<label>Publication details<input id="reference-details" autocomplete="off" placeholder="Year, journal, DOI…"></label>
-<label>Saved copy link (optional)<input id="reference-saved" autocomplete="off" placeholder="An archive entry, saved PDF, or archive URL"></label>
-<label>Note (optional)<textarea id="reference-note" autocomplete="off" rows="2"></textarea></label>
-<label>Page / section for this citation<input id="reference-locator" autocomplete="off" placeholder="p. 12, §3…"></label>
-<label class="check-label"><input id="reference-quoted" type="checkbox"> Quote the selected text</label>
-<p id="reference-error" role="status"></p>
-<div class="actions"><button class="primary" type="submit">Insert reference</button><button id="reference-cancel" type="button">Cancel</button><button id="new-reference-page" type="button">New archive entry</button></div>
-</form></dialog>
 </body></html>

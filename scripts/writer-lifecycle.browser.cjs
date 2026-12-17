@@ -94,7 +94,7 @@ const server=http.createServer(async(req,res)=>{
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await green();
   assert.equal(await page.locator('#publish-panel').isVisible(),true,'background reconciliation preserves publication confirmation');
   assert.match(await page.locator('#publication-status').textContent(),/Saved to GitHub/);
-  assert.equal(await page.locator('#view-published').isVisible(),true,'public page remains accessible after metadata refresh');
+  assert.equal(await page.locator('#view-published').isVisible(),false,'wait for deployment before linking to a new page');
   await deploymentRequest;
   await page.getByRole('button',{name:'Live post',exact:true}).click();
   const deploymentResponse=page.waitForResponse(r=>r.url().includes('/api/deployment'));
