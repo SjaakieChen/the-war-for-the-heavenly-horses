@@ -33,7 +33,7 @@
 .empty-book { grid-template-columns: minmax(0, 1fr); }
 .empty-book > .main { grid-column: 1; display: grid; place-items: center; padding: 2rem 1rem 10vh; }
 .title-page { text-align: center; }
-.title-page h1 { font-size: clamp(2.4rem, 7vw, 4.7rem); font-weight: 550; line-height: 1.08; }
+.title-page h1 { text-wrap: balance; font-size: clamp(2rem, 10vw, 4.7rem); font-weight: 550; line-height: 1.08; }
 .title-page em { font-size: .73em; white-space: nowrap; }
 .title-ornament { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1.8rem; color: var(--blue); font-size: 15px; }
 .title-ornament::before, .title-ornament::after { content: ""; height: 1px; width: 4rem; background: #afc0d0; }
