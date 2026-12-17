@@ -65,7 +65,7 @@
         const destination = new URL(link.href, href), current = new URL(href);
         if (destination.origin !== current.origin || destination.pathname !== current.pathname
             || !destination.hash.startsWith('#media-')) return null;
-        target = targetFor(doc, {id: compatibleMediaId(destination, decodeURIComponent(destination.hash.slice(1)))})?.target;
+        target = targetFor(doc, {id: decodeURIComponent(destination.hash.slice(1))})?.target;
       } catch { return null; }
     }
     if (!target || !targetFor(doc, {id: target.id})) return null;
